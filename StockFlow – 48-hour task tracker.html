@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>StockFlow – 48-hour task tracker</title>
+<style>
+:root{
+  --bg:#f2f5f7;--surface:#ffffff;--ink:#14263a;--muted:#5d6f82;--line:#d8e0e7;
+  --accent:#0e7c86;--accent-soft:#d9f0f2;--done:#8a99a8;--warn:#b45309;
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){--bg:#0f1a24;--surface:#17252f;--ink:#e6eef5;--muted:#93a6b8;--line:#2a3b49;--accent:#4fc3cc;--accent-soft:#17383d;--done:#6b7f91;--warn:#f0a35a}
+}
+:root[data-theme="dark"]{--bg:#0f1a24;--surface:#17252f;--ink:#e6eef5;--muted:#93a6b8;--line:#2a3b49;--accent:#4fc3cc;--accent-soft:#17383d;--done:#6b7f91;--warn:#f0a35a}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif}
+.wrap{max-width:820px;margin:0 auto;padding:20px 16px 64px}
+h1{font-size:1.5rem;margin:0 0 4px;letter-spacing:-.01em}
+.sub{margin:0 0 20px;color:var(--muted)}
+.summary{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:20px}
+.sum-top{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.pct{font-size:2.4rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;color:var(--accent)}
+.count{color:var(--muted);font-size:.95rem}
+.bar{height:10px;background:var(--line);border-radius:6px;overflow:hidden;margin-top:12px}
+.bar>i{display:block;height:100%;width:0;background:var(--accent);border-radius:6px;transition:width .35s ease}
+.next{margin:12px 0 0;font-size:.92rem}
+.next b{color:var(--ink)}
+.tools{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;align-items:center}
+button{font:inherit;font-size:.85rem;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.danger{color:var(--warn);border-color:var(--warn)}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.phase{background:var(--surface);border:1px solid var(--line);border-radius:12px;margin-bottom:12px;overflow:hidden}
+summary{list-style:none;cursor:pointer;padding:14px 16px;display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center}
+summary::-webkit-details-marker{display:none}
+.ptitle{font-weight:600}
+.pmeta{grid-column:1;color:var(--muted);font-size:.85rem}
+.pcount{grid-row:1;grid-column:2;font-variant-numeric:tabular-nums;font-size:.9rem;color:var(--muted)}
+.pbar{grid-column:1/-1;height:4px;background:var(--line);border-radius:3px;margin-top:8px;overflow:hidden}
+.pbar>i{display:block;height:100%;background:var(--accent);width:0;transition:width .3s}
+.phase.complete .pcount{color:var(--accent);font-weight:600}
+.phase.bonus .ptitle::after{content:" (optional)";font-weight:400;color:var(--muted)}
+ul{list-style:none;margin:0;padding:4px 8px 12px;border-top:1px solid var(--line)}
+li label{display:flex;gap:12px;align-items:flex-start;padding:9px 8px;border-radius:8px;cursor:pointer}
+li label:hover{background:var(--accent-soft)}
+input[type=checkbox]{width:20px;height:20px;margin:2px 0 0;accent-color:var(--accent);flex:none;cursor:pointer}
+li.done span{color:var(--done);text-decoration:line-through}
+.banner{display:none;background:var(--accent-soft);border:1px solid var(--accent);border-radius:12px;padding:14px 16px;margin-bottom:16px;font-weight:600}
+.banner.show{display:block}
+.note{color:var(--muted);font-size:.85rem;margin-top:24px}
+@media (max-width:520px){.pct{font-size:2rem}.wrap{padding:14px 12px 48px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media print{.summary{position:static}.tools{display:none}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>StockFlow task tracker</h1>
+  <p class="sub">Tick each task when it is done. Your progress is saved in this browser.</p>
+
+  <section class="summary" aria-live="polite">
+    <div class="sum-top"><span class="pct" id="pct">0%</span><span class="count" id="count"></span></div>
+    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="pbar"><i id="fill"></i></div>
+    <p class="next" id="next"></p>
+    <div class="tools">
+      <button id="expand">Expand all</button>
+      <button id="collapse">Collapse all</button>
+      <span id="resetArea"><button class="danger" id="reset">Reset all ticks</button></span>
+    </div>
+  </section>
+
+  <div class="banner" id="banner">All required tasks are done. Submit your GitHub link, live link, README, AI_USAGE.md and screenshots.</div>
+  <div id="phases"></div>
+  <p class="note">The optional bonus phase is not counted in the main progress bar.</p>
+</main>
+
+<script>
+const PHASES=[
+{t:"Setup and planning",h:"Hours 0–2",tasks:[
+"Read the full brief twice and list every business rule",
+"Create the GitHub repository (public) with a README placeholder",
+"Clone it and create folders: css/, js/, assets/, screenshots/",
+"Create index.html, css/style.css, js/app.js (split into modules later)",
+"Define the data model: Product, Order (with items), StockAdjustment, Activity",
+"Decide LocalStorage keys: sf_products, sf_orders, sf_adjustments, sf_activity",
+"Make your first commit and push",
+"Create AI_USAGE.md now and log every prompt as you go"]},
+{t:"Foundation and shared helpers",h:"Hours 2–6",tasks:[
+"Build the app shell: sidebar or top nav and a main content area",
+"Add views for Dashboard, Products, Inventory, Orders, Activity",
+"Write a simple view switcher (hash routing like #/products)",
+"Write storage helpers: load(key), save(key, data) with try/catch",
+"Write an ID generator (unique IDs for products, orders, logs)",
+"Add seed data (8–12 products, a few orders) shown on first load",
+"Write a formatDate and formatCurrency helper",
+"Build a toast component for success and error messages",
+"Build a reusable confirm modal for destructive actions",
+"Set up CSS variables for colors, spacing and fonts",
+"Commit: “Add app shell, storage and helpers”"]},
+{t:"Product management",h:"Hours 6–14",tasks:[
+"Render the products table or card list with an empty state",
+"Build the add-product form (name, SKU, category, price, stock, threshold)",
+"Validate: required fields, price > 0, stock and threshold ≥ 0",
+"Validate: SKU must be unique (also when editing)",
+"Save new product to state and LocalStorage",
+"Edit product (pre-fill the form, keep the same ID)",
+"Delete product with confirmation",
+"Block or warn on deleting a product that is used in orders",
+"Add search by name or SKU",
+"Add category filter dropdown (built from existing categories)",
+"Add sort by price and by stock (ascending and descending)",
+"Make search, filter and sort work together",
+"Write activity log entries for product created, updated and deleted",
+"Commit: “Complete product management”"]},
+{t:"Inventory management",h:"Hours 14–20",tasks:[
+"Build the inventory view with current stock for every product",
+"Show status badges: In stock, Low stock, Out of stock",
+"Add increase-stock action with quantity and reason",
+"Add decrease-stock action with quantity and reason",
+"Prevent stock from ever going below zero (check in logic, not only in UI)",
+"Add an input to change each product’s low-stock threshold",
+"Store every adjustment in history (product, change, reason, before, after, time)",
+"Show the stock adjustment history list with an empty state",
+"Add filter: all, low stock, out of stock",
+"Log inventory adjustments in the activity log",
+"Commit: “Complete inventory management”"]},
+{t:"Order management (core business rules)",h:"Hours 20–30",tasks:[
+"Design the create-order form: customer name, email or phone, line items",
+"Allow adding multiple products with quantities to one order",
+"Calculate line totals and the order total automatically",
+"Rule: block order if any item has insufficient stock, with a clear error",
+"Rule: creating an order reduces stock for every item",
+"Save order with status Pending and a unique order number",
+"Build the orders list with date, customer, total and status",
+"Build the order details view (items, totals, status history)",
+"Add order search (customer name or order ID)",
+"Add order filter by status",
+"Add status updates: Pending → Processing → Shipped → Completed",
+"Rule: a Completed order can never go back to Pending",
+"Add cancel order with confirmation",
+"Rule: cancelling restores stock for every item",
+"Rule: cancelling twice must NOT restore stock twice (guard on status)",
+"Rule: a cancelled order cannot be changed to another status",
+"Log order creation, status changes and cancellations",
+"Commit: “Complete order management with stock rules”"]},
+{t:"Activity log",h:"Hours 30–33",tasks:[
+"Create one logActivity(description) function used everywhere",
+"Store each entry with description and timestamp",
+"Build the activity log view, newest first",
+"Add an empty state when there are no activities",
+"Check all 5 required action types are logged (product, inventory, order, status, cancel)",
+"Commit: “Add activity log”"]},
+{t:"Dashboard",h:"Hours 33–38",tasks:[
+"Total products (calculated from data)",
+"Total orders (calculated from data)",
+"Total revenue (exclude cancelled orders)",
+"Low-stock products list (stock ≤ threshold)",
+"Recent orders (latest 5)",
+"Top-selling products (sum of quantities, exclude cancelled)",
+"Confirm all numbers change instantly after adding, editing or cancelling",
+"Commit: “Add dynamic dashboard”"]},
+{t:"UI/UX and responsive design",h:"Hours 38–42",tasks:[
+"Add loading states (short skeleton or spinner on first render)",
+"Add empty states for products, orders, history and activity",
+"Make sure every action shows a success or error message",
+"Confirm before every destructive action (delete, cancel, reset)",
+"Responsive layout: desktop (1200px+)",
+"Responsive layout: tablet (~768px)",
+"Responsive layout: mobile (~375px), tables scroll or turn into cards",
+"Check keyboard focus, labels on inputs and color contrast",
+"Commit: “Polish UI and responsive layout”"]},
+{t:"Testing and bug fixing",h:"Hours 42–44",tasks:[
+"Test: add a product with duplicate SKU → must be rejected",
+"Test: decrease stock below zero → must be rejected",
+"Test: order more than available stock → must be rejected",
+"Test: create order → stock goes down correctly",
+"Test: cancel order → stock restored once",
+"Test: click cancel again or refresh and cancel → no second restore",
+"Test: Completed → Pending is blocked",
+"Test: refresh the page → all data still there",
+"Test: clear LocalStorage → app still opens and shows seed or empty state",
+"Fix every bug found and commit each fix separately"]},
+{t:"Bonus features",h:"Only if time allows",bonus:true,tasks:[
+"Dark mode toggle (remember choice in LocalStorage)",
+"Smart low-stock alerts (banner or badge on the nav)",
+"CSV export for products and orders",
+"CSV product import with validation of each row"]},
+{t:"Documentation and AI usage",h:"Hours 44–46",tasks:[
+"Write README.md: overview, features, tech, setup steps, how to run",
+"Add business rules and the data model to the README",
+"AI_USAGE.md: at least 5 meaningful prompts",
+"AI_USAGE.md: examples of AI code you used",
+"AI_USAGE.md: what you changed in the AI code",
+"AI_USAGE.md: how you tested the AI code",
+"AI_USAGE.md: one wrong AI suggestion and how you fixed it",
+"Take screenshots: dashboard, products, inventory, orders, activity, mobile view",
+"Save screenshots in screenshots/ and link them in the README"]},
+{t:"Deploy and submit",h:"Hours 46–48",tasks:[
+"Push the final code to GitHub",
+"Deploy on GitHub Pages (or Netlify / Vercel static)",
+"Open the live link in a private window and test the main flow",
+"Add the live link and repository link to the README",
+"Clean up: remove unused files and console.log calls",
+"Submit: GitHub link, live link, README, AI_USAGE.md, screenshots"]}
+];
+
+const KEY="stockflow-tracker-v1";
+let done=new Set();
+try{const raw=localStorage.getItem(KEY);if(raw)done=new Set(JSON.parse(raw))}catch(e){}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify([...done]))}catch(e){}}
+
+const box=document.getElementById("phases");
+function build(){
+  box.innerHTML=PHASES.map((p,pi)=>`
+  <details class="phase${p.bonus?" bonus":""}" data-p="${pi}">
+    <summary>
+      <span class="ptitle">${pi+1}. ${p.t}</span><span class="pcount"></span>
+      <span class="pmeta">${p.h} · ${p.tasks.length} tasks</span>
+      <div class="pbar"><i></i></div>
+    </summary>
+    <ul>${p.tasks.map((t,ti)=>{const id=pi+"-"+ti;return `<li data-id="${id}"><label><input type="checkbox" data-id="${id}"><span>${t}</span></label></li>`}).join("")}</ul>
+  </details>`).join("");
+}
+function update(){
+  let req=0,reqDone=0,firstOpen=null,nextTask=null;
+  PHASES.forEach((p,pi)=>{
+    const el=box.children[pi];let d=0;
+    p.tasks.forEach((t,ti)=>{
+      const id=pi+"-"+ti,isDone=done.has(id);
+      const li=el.querySelector(`li[data-id="${id}"]`);
+      li.classList.toggle("done",isDone);
+      li.querySelector("input").checked=isDone;
+      if(isDone)d++;
+      if(!p.bonus){req++;if(isDone)reqDone++;if(!isDone&&!nextTask)nextTask={t,p:p.t}}
+    });
+    const total=p.tasks.length;
+    el.querySelector(".pcount").textContent=d===total?"Done ✓":d+" / "+total;
+    el.querySelector(".pbar i").style.width=(d/total*100)+"%";
+    el.classList.toggle("complete",d===total);
+    if(firstOpen===null&&d<total&&!p.bonus)firstOpen=pi;
+  });
+  const pct=req?Math.round(reqDone/req*100):0;
+  document.getElementById("pct").textContent=pct+"%";
+  document.getElementById("count").textContent=reqDone+" of "+req+" required tasks done";
+  document.getElementById("fill").style.width=pct+"%";
+  document.getElementById("pbar").setAttribute("aria-valuenow",pct);
+  document.getElementById("next").innerHTML=nextTask?"<b>Next up:</b> "+nextTask.t+" <span style=\"color:var(--muted)\">("+nextTask.p+")</span>":"<b>Everything required is finished. Great work.</b>";
+  document.getElementById("banner").classList.toggle("show",req>0&&reqDone===req);
+  return firstOpen;
+}
+build();
+const first=update();
+if(first!==null)box.children[first].open=true;
+
+box.addEventListener("change",e=>{
+  const id=e.target.dataset&&e.target.dataset.id;if(!id)return;
+  e.target.checked?done.add(id):done.delete(id);
+  persist();update();
+});
+document.getElementById("expand").onclick=()=>[...box.children].forEach(d=>d.open=true);
+document.getElementById("collapse").onclick=()=>[...box.children].forEach(d=>d.open=false);
+
+const area=document.getElementById("resetArea");
+const resetHTML=area.innerHTML;
+area.addEventListener("click",e=>{
+  if(e.target.id==="reset"){
+    area.innerHTML='<span class="count">Clear every tick? </span><button class="danger" id="yes">Yes, reset</button> <button id="no">Cancel</button>';
+  }else if(e.target.id==="yes"){
+    done=new Set();persist();update();area.innerHTML=resetHTML;
+  }else if(e.target.id==="no"){
+    area.innerHTML=resetHTML;
+  }
+});
+</script>
+</body>
+</html>

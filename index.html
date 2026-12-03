@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="StockFlow – a small inventory and order management app with stock rules, order lifecycle and an activity log.">
+<meta name="theme-color" content="#0c2a31">
+<title>Dashboard · StockFlow</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230e7c86'/%3E%3Ctext x='32' y='44' font-family='Arial' font-size='36' font-weight='700' fill='white' text-anchor='middle'%3ES%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <a class="brand" href="#/dashboard" aria-label="StockFlow dashboard">
+      <span class="brand-mark" aria-hidden="true">S</span>
+      <span class="brand-name">StockFlow</span>
+    </a>
+
+    <nav class="nav" aria-label="Main navigation">
+      <a href="#/dashboard" data-nav="dashboard">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/>
+          <rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>
+        </svg>
+        <span class="nav-label">Dashboard</span>
+      </a>
+      <a href="#/products" data-nav="products">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+          <path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>
+        </svg>
+        <span class="nav-label">Products</span>
+      </a>
+      <a href="#/inventory" data-nav="inventory">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+          <path d="m12 3 8 4-8 4-8-4z"/><path d="m4 12 8 4 8-4"/><path d="m4 17 8 4 8-4"/>
+        </svg>
+        <span class="nav-label">Inventory</span>
+        <span class="nav-badge" id="low-badge" hidden></span>
+      </a>
+      <a href="#/orders" data-nav="orders">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+          <path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>
+        </svg>
+        <span class="nav-label">Orders</span>
+      </a>
+      <a href="#/activity" data-nav="activity">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+          <path d="M3 12h4l2.5-6 5 12L17 12h4"/>
+        </svg>
+        <span class="nav-label">Activity</span>
+      </a>
+    </nav>
+
+    <div class="sidebar-foot">
+      <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle theme">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+          <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/>
+        </svg>
+        <span class="theme-label">Dark mode</span>
+      </button>
+      <p class="sidebar-note">Inventory &amp; order demo</p>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div id="view" class="view"></div>
+  </main>
+</div>
+
+<div id="toasts" class="toasts" aria-live="polite" aria-atomic="false"></div>
+
+<noscript>
+  <div class="noscript">StockFlow needs JavaScript enabled to manage stock and orders.</div>
+</noscript>
+
+<script src="js/utils.js" defer></script>
+<script src="js/storage.js" defer></script>
+<script src="js/ui.js" defer></script>
+<script src="js/state.js" defer></script>
+<script src="js/views/dashboard.js" defer></script>
+<script src="js/views/products.js" defer></script>
+<script src="js/views/inventory.js" defer></script>
+<script src="js/views/orders.js" defer></script>
+<script src="js/views/activity.js" defer></script>
+<script src="js/router.js" defer></script>
+<script src="js/app.js" defer></script>
+</body>
+</html>

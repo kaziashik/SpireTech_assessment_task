@@ -110,6 +110,111 @@
     return count + ' ' + (count === 1 ? singular : (pluralWord || singular + 's'));
   }
 
+  function escapeCsv(value) {
+    const text = value == null ? '' : String(value);
+    if (/[",\r\n]/.test(text)) return '"' + text.replace(/"/g, '""') + '"';
+    return text;
+  }
+
+  function rowsToCsv(headers, rows) {
+    const lines = [headers.map(escapeCsv).join(',')];
+    rows.forEach(function (row) {
+      lines.push(row.map(escapeCsv).join(','));
+    });
+    return lines.join('\r\n') + '\r\n';
+  }
+
+  function parseCsv(text) {
+    const source = String(text == null ? '' : text).replace(/^\uFEFF/, '');
+    const rows = [];
+    let row = [];
+    let field = '';
+    let i = 0;
+    let inQuotes = false;
+
+    while (i < source.length) {
+      const ch = source.charAt(i);
+
+      if (inQuotes) {
+        if (ch === '"') {
+          if (source.charAt(i + 1) === '"') {
+            field += '"';
+            i += 2;
+            continue;
+          }
+          inQuotes = false;
+          i += 1;
+          continue;
+        }
+        field += ch;
+        i += 1;
+        continue;
+      }
+
+      if (ch === '"') {
+        inQuotes = true;
+        i += 1;
+        continue;
+      }
+
+      if (ch === ',') {
+        row.push(field);
+        field = '';
+        i += 1;
+        continue;
+      }
+
+      if (ch === '\n' || ch === '\r') {
+        row.push(field);
+        field = '';
+        if (row.some(function (cell) { return String(cell).trim() !== ''; })) rows.push(row);
+        row = [];
+        if (ch === '\r' && source.charAt(i + 1) === '\n') i += 1;
+        i += 1;
+        continue;
+      }
+
+      field += ch;
+      i += 1;
+    }
+
+    if (inQuotes) {
+      return { ok: false, message: 'CSV has an unclosed quote.', headers: [], rows: [] };
+    }
+
+    if (field !== '' || row.length) {
+      row.push(field);
+      if (row.some(function (cell) { return String(cell).trim() !== ''; })) rows.push(row);
+    }
+
+    if (!rows.length) {
+      return { ok: false, message: 'CSV file is empty.', headers: [], rows: [] };
+    }
+
+    const headers = rows[0].map(function (cell) { return String(cell).trim().toLowerCase(); });
+    const data = rows.slice(1).map(function (cells) {
+      const record = {};
+      headers.forEach(function (header, index) {
+        record[header] = cells[index] == null ? '' : String(cells[index]).trim();
+      });
+      return record;
+    });
+
+    return { ok: true, headers: headers, rows: data };
+  }
+
+  function downloadCsv(filename, content) {
+    const blob = new Blob([content], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
   SF.utils = {
     formatCurrency: formatCurrency,
     formatDate: formatDate,
@@ -121,6 +226,10 @@
     toCents: toCents,
     parseInteger: parseInteger,
     titleCase: titleCase,
-    plural: plural
+    plural: plural,
+    escapeCsv: escapeCsv,
+    rowsToCsv: rowsToCsv,
+    parseCsv: parseCsv,
+    downloadCsv: downloadCsv
   };
 })(window.SF = window.SF || {});

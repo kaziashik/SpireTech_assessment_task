@@ -330,17 +330,31 @@
             return;
           }
           modal.close();
-          SF.ui.toast('Order cancelled and stock restored.', 'success');
+          SF.ui.toast(result.warning || 'Order cancelled and stock restored.', result.warning ? 'error' : 'success');
         });
       });
     }
+  }
+
+  function exportOrders() {
+    const list = visibleOrders();
+    if (!list.length) {
+      SF.ui.toast('Nothing to export with the current filters.', 'error');
+      return;
+    }
+    const stamp = new Date().toISOString().slice(0, 10);
+    SF.utils.downloadCsv('stockflow-orders-' + stamp + '.csv', SF.state.exportOrdersCsv(list));
+    SF.ui.toast(SF.utils.plural(list.length, 'order') + ' exported.', 'success');
   }
 
   function render(container) {
     container.innerHTML =
       '<div class="page-head">' +
         '<div><h1>Orders</h1><p class="page-sub">Create orders, reserve stock and move each order through its lifecycle.</p></div>' +
-        '<button type="button" class="btn btn-primary" id="new-order">+ New order</button>' +
+        '<div class="page-actions">' +
+          '<button type="button" class="btn" id="export-orders">Export CSV</button>' +
+          '<button type="button" class="btn btn-primary" id="new-order">+ New order</button>' +
+        '</div>' +
       '</div>' +
       '<section class="panel">' +
         '<div class="toolbar">' +
@@ -380,6 +394,7 @@
     });
 
     container.querySelector('#new-order').addEventListener('click', openCreateOrder);
+    container.querySelector('#export-orders').addEventListener('click', exportOrders);
 
     table.addEventListener('click', function (event) {
       const view = event.target.closest('[data-view]');

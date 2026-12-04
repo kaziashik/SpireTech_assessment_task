@@ -204,5 +204,5 @@ A smaller version of the same lesson was the order-number off-by-one. The AI wro
 ## Notes for the reviewer
 
 - The seed data is intentional, so the dashboard and charts are populated on first load.
-- The optional bonus features are not included; the required app, dark mode and low-stock nav badge are complete.
+- Bonus features included: dark mode, low-stock nav badge, CSV product/order export and validated CSV product import.
 - The live and repository links are placeholders at the top of `README.md` until the project is deployed.

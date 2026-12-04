@@ -65,8 +65,22 @@
     }
   }
 
+  function bindStorageSync() {
+    window.addEventListener('storage', function (event) {
+      if (!event.key || event.key.indexOf('sf_') !== 0) return;
+      if (event.key === KEYS.theme) {
+        applyTheme(storedTheme() || systemTheme(), false);
+        return;
+      }
+      SF.state.reload();
+      updateLowStockBadge();
+      SF.ui.toast('Data refreshed from another tab.', 'success');
+    });
+  }
+
   function start() {
     bindTheme();
+    bindStorageSync();
 
     const view = document.getElementById('view');
     if (view) view.innerHTML = SF.ui.skeleton();

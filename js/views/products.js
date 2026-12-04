@@ -127,8 +127,11 @@
         '</div>' +
         '<div class="field">' +
           '<label for="pf-stock">Stock</label>' +
-          '<input id="pf-stock" name="stock" type="number" min="0" step="1" inputmode="numeric" placeholder="0" value="' + esc(value('stock')) + '">' +
-          '<p class="field-error" data-error-for="stock"></p>' +
+          (isEdit
+            ? '<input id="pf-stock" name="stock" type="number" value="' + esc(value('stock')) + '" readonly aria-readonly="true">' +
+              '<p class="field-hint">Stock is managed in Inventory so every change keeps an audit trail.</p>'
+            : '<input id="pf-stock" name="stock" type="number" min="0" step="1" inputmode="numeric" placeholder="0" value="' + esc(value('stock')) + '">' +
+              '<p class="field-error" data-error-for="stock"></p>') +
         '</div>' +
         '<div class="field">' +
           '<label for="pf-threshold">Low-stock threshold</label>' +
@@ -164,7 +167,7 @@
         sku: field('sku').value,
         category: field('category').value,
         priceCents: SF.utils.toCents(field('price').value),
-        stock: SF.utils.parseInteger(field('stock').value),
+        stock: isEdit ? product.stock : SF.utils.parseInteger(field('stock').value),
         threshold: SF.utils.parseInteger(field('threshold').value)
       };
 
@@ -207,6 +210,89 @@
     });
   }
 
+  function exportProducts() {
+    const list = visibleProducts();
+    if (!list.length) {
+      SF.ui.toast('Nothing to export with the current filters.', 'error');
+      return;
+    }
+    const stamp = new Date().toISOString().slice(0, 10);
+    SF.utils.downloadCsv('stockflow-products-' + stamp + '.csv', SF.state.exportProductsCsv(list));
+    SF.ui.toast(SF.utils.plural(list.length, 'product') + ' exported.', 'success');
+  }
+
+  function showImportResult(result) {
+    const errorList = (result.errors || []).slice(0, 8).map(function (item) {
+      return '<li><strong>Row ' + item.row + ':</strong> ' + esc(item.message) + '</li>';
+    }).join('');
+    const extra = (result.errors || []).length > 8
+      ? '<p class="field-hint">' + ((result.errors.length - 8) + ' more row errors not shown.') + '</p>'
+      : '';
+
+    SF.ui.openModal({
+      title: result.ok ? 'Import finished' : 'Import failed',
+      body:
+        '<p class="confirm-message">' + esc(result.message) + '</p>' +
+        (errorList
+          ? '<div class="csv-errors"><p class="field-hint">Row problems</p><ul>' + errorList + '</ul>' + extra + '</div>'
+          : ''),
+      footer: '<button type="button" class="btn btn-primary" data-close>Done</button>'
+    });
+  }
+
+  function openImportDialog() {
+    const body =
+      '<div class="csv-import">' +
+        '<p class="confirm-message">Upload a CSV with columns <code>name, sku, category, price, stock, threshold</code>. Price is in USD (for example <code>19.99</code>). Each row is validated; invalid or duplicate SKUs are skipped.</p>' +
+        '<div class="csv-actions">' +
+          '<button type="button" class="btn" id="download-template">Download template</button>' +
+        '</div>' +
+        '<div class="field">' +
+          '<label for="csv-file">CSV file</label>' +
+          '<input id="csv-file" type="file" accept=".csv,text/csv">' +
+          '<p class="field-error" id="csv-file-error"></p>' +
+        '</div>' +
+      '</div>';
+
+    const modal = SF.ui.openModal({
+      title: 'Import products',
+      body: body,
+      footer:
+        '<button type="button" class="btn" data-close>Cancel</button>' +
+        '<button type="button" class="btn btn-primary" id="run-import">Import</button>'
+    });
+
+    const fileInput = modal.body.querySelector('#csv-file');
+    const errorSlot = modal.body.querySelector('#csv-file-error');
+
+    modal.body.querySelector('#download-template').addEventListener('click', function () {
+      SF.utils.downloadCsv('stockflow-products-template.csv', SF.state.productsCsvTemplate());
+      SF.ui.toast('Template downloaded.', 'success');
+    });
+
+    modal.foot.querySelector('#run-import').addEventListener('click', function () {
+      errorSlot.textContent = '';
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) {
+        errorSlot.textContent = 'Choose a CSV file first.';
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = function () {
+        const result = SF.state.importProductsFromCsv(String(reader.result || ''));
+        modal.close();
+        if (result.ok) SF.ui.toast(result.message, 'success');
+        else SF.ui.toast(result.message, 'error');
+        showImportResult(result);
+      };
+      reader.onerror = function () {
+        errorSlot.textContent = 'Could not read that file.';
+      };
+      reader.readAsText(file);
+    });
+  }
+
   function render(container) {
     const categoryList = categories();
     if (filters.category !== 'all' && !categoryList.includes(filters.category)) filters.category = 'all';
@@ -214,7 +300,11 @@
     container.innerHTML =
       '<div class="page-head">' +
         '<div><h1>Products</h1><p class="page-sub">Manage your catalogue, prices and low-stock thresholds.</p></div>' +
-        '<button type="button" class="btn btn-primary" id="add-product">+ Add product</button>' +
+        '<div class="page-actions">' +
+          '<button type="button" class="btn" id="export-products">Export CSV</button>' +
+          '<button type="button" class="btn" id="import-products">Import CSV</button>' +
+          '<button type="button" class="btn btn-primary" id="add-product">+ Add product</button>' +
+        '</div>' +
       '</div>' +
       '<section class="panel">' +
         '<div class="toolbar">' +
@@ -266,6 +356,8 @@
     container.querySelector('#add-product').addEventListener('click', function () {
       openProductForm(null);
     });
+    container.querySelector('#export-products').addEventListener('click', exportProducts);
+    container.querySelector('#import-products').addEventListener('click', openImportDialog);
 
     table.addEventListener('click', function (event) {
       const edit = event.target.closest('[data-edit]');

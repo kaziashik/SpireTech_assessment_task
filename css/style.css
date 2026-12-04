@@ -329,6 +329,49 @@ h1, h2, h3, h4 {
   line-height: 1.15;
 }
 
+.page-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.csv-import .csv-actions {
+  margin: 0 0 14px;
+}
+
+.csv-import code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.86em;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.csv-errors {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.csv-errors ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--muted);
+}
+
+.csv-errors li {
+  margin: 4px 0;
+}
+
+.csv-errors strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .page-sub {
   margin: 5px 0 0;
   color: var(--muted);
@@ -869,6 +912,12 @@ input[type="search"]::-webkit-search-cancel-button {
   color: var(--ink);
   font-size: .78rem;
   font-weight: 700;
+}
+
+.field input[readonly] {
+  background: var(--surface-2);
+  color: var(--muted);
+  cursor: default;
 }
 
 .field input,
@@ -1742,7 +1791,12 @@ dialog.modal::backdrop {
     text-align: left;
   }
 
-  .page-head .btn {
+  .page-head .btn,
+  .page-actions .btn {
+    width: 100%;
+  }
+
+  .page-actions {
     width: 100%;
   }
 }
@@ -1762,6 +1816,7 @@ dialog.modal::backdrop {
   .sidebar,
   .toasts,
   .page-head .btn,
+  .page-actions,
   .toolbar,
   .row-actions {
     display: none !important;

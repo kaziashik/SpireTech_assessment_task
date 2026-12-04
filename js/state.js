@@ -185,20 +185,47 @@
     return Array.isArray(value) ? value : [];
   }
 
-  function persistAll() {
-    SF.storage.write(KEYS.products, products);
-    SF.storage.write(KEYS.orders, orders);
-    SF.storage.write(KEYS.adjustments, adjustments);
-    SF.storage.write(KEYS.activity, activity);
-    SF.storage.write(KEYS.orderSeq, orderSeq);
-    SF.storage.write(KEYS.schema, SF.storage.SCHEMA_VERSION);
+  function orderItems(order) {
+    return order && Array.isArray(order.items) ? order.items : [];
   }
 
-  function commit() {
-    persistAll();
+  function normalizeOrder(order) {
+    if (!order || typeof order !== 'object') return null;
+    const copy = Object.assign({}, order);
+    copy.items = asArray(copy.items).filter(function (line) {
+      return line && typeof line === 'object';
+    });
+    copy.statusHistory = asArray(copy.statusHistory).filter(function (entry) {
+      return entry && typeof entry === 'object';
+    });
+    if (!Array.isArray(order.items) || !Array.isArray(order.statusHistory)) {
+      return copy;
+    }
+    return copy;
+  }
+
+  function persistAll() {
+    const writes = [
+      SF.storage.write(KEYS.products, products),
+      SF.storage.write(KEYS.orders, orders),
+      SF.storage.write(KEYS.adjustments, adjustments),
+      SF.storage.write(KEYS.activity, activity),
+      SF.storage.write(KEYS.orderSeq, orderSeq),
+      SF.storage.write(KEYS.schema, SF.storage.SCHEMA_VERSION)
+    ];
+    return writes.every(Boolean);
+  }
+
+  function notify() {
     listeners.slice().forEach(function (fn) {
       try { fn(); } catch (error) { console.error('StockFlow listener failed', error); }
     });
+  }
+
+  function commit() {
+    const saved = persistAll();
+    notify();
+    return saved;
   }
 
   function subscribe(fn) {
@@ -210,24 +237,42 @@
     };
   }
 
-  function init() {
-    const storedProducts = SF.storage.read(KEYS.products, null);
+  function applySeed(seed) {
+    products = seed.products;
+    orders = seed.orders;
+    adjustments = seed.adjustments;
+    activity = seed.activity;
+    orderSeq = seed.orderSeq;
+  }
 
-    if (!Array.isArray(storedProducts)) {
-      const seed = buildSeed();
-      products = seed.products;
-      orders = seed.orders;
-      adjustments = seed.adjustments;
-      activity = seed.activity;
-      orderSeq = seed.orderSeq;
+  function loadFromStorage() {
+    const storedProducts = SF.storage.read(KEYS.products, null);
+    const storedOrders = SF.storage.read(KEYS.orders, null);
+    const schema = SF.storage.read(KEYS.schema, null);
+
+    const productsMissing = !Array.isArray(storedProducts);
+    const blankCatalogue =
+      Array.isArray(storedProducts) &&
+      storedProducts.length === 0 &&
+      (!Array.isArray(storedOrders) || storedOrders.length === 0);
+    const schemaMismatch = schema != null && schema !== SF.storage.SCHEMA_VERSION;
+
+    if (productsMissing || blankCatalogue || schemaMismatch) {
+      applySeed(buildSeed());
       persistAll();
-      return;
+      return { seeded: true };
     }
 
-    products = storedProducts;
-    orders = asArray(SF.storage.read(KEYS.orders, null));
-    adjustments = asArray(SF.storage.read(KEYS.adjustments, null));
-    activity = asArray(SF.storage.read(KEYS.activity, null));
+    products = storedProducts.filter(function (product) {
+      return product && typeof product === 'object' && product.id;
+    });
+    orders = asArray(storedOrders).map(normalizeOrder).filter(Boolean);
+    adjustments = asArray(SF.storage.read(KEYS.adjustments, null)).filter(function (row) {
+      return row && typeof row === 'object';
+    });
+    activity = asArray(SF.storage.read(KEYS.activity, null)).filter(function (row) {
+      return row && typeof row === 'object';
+    });
 
     const storedSeq = SF.storage.read(KEYS.orderSeq, null);
     if (Number.isInteger(storedSeq) && storedSeq >= 1000) {
@@ -238,6 +283,17 @@
         return Number.isInteger(numeric) ? Math.max(max, numeric) : max;
       }, 1000);
     }
+
+    return { seeded: false };
+  }
+
+  function init() {
+    loadFromStorage();
+  }
+
+  function reload() {
+    loadFromStorage();
+    notify();
   }
 
   /* ------------------------------------------------------------------ */
@@ -261,8 +317,15 @@
 
   function productInOrders(productId) {
     return orders.some(function (order) {
-      return order.items.some(function (line) { return line.productId === productId; });
+      return orderItems(order).some(function (line) { return line.productId === productId; });
     });
+  }
+
+  function persistFailure() {
+    return {
+      ok: false,
+      message: 'Could not save to this browser. Local storage may be full or blocked.'
+    };
   }
 
   function logActivity(type, description) {
@@ -365,7 +428,7 @@
 
     products.push(product);
     logActivity('product', 'Product created: ' + product.name);
-    commit();
+    if (!commit()) return persistFailure();
     return { ok: true, product: product };
   }
 
@@ -373,19 +436,27 @@
     const product = productById(id);
     if (!product) return { ok: false, errors: {}, message: 'That product could not be found.' };
 
-    const result = validateProduct(input, id);
+    // Stock is inventory-owned. Keep the current on-hand quantity so product
+    // edits cannot bypass adjustment history or drift from reserved orders.
+    const result = validateProduct({
+      name: input && input.name,
+      sku: input && input.sku,
+      category: input && input.category,
+      priceCents: input && input.priceCents,
+      stock: product.stock,
+      threshold: input && input.threshold
+    }, id);
     if (!result.ok) return { ok: false, errors: result.errors, message: firstError(result.errors) };
 
     product.name = result.value.name;
     product.sku = result.value.sku;
     product.category = result.value.category;
     product.priceCents = result.value.priceCents;
-    product.stock = result.value.stock;
     product.threshold = result.value.threshold;
     product.updatedAt = new Date().toISOString();
 
     logActivity('product', 'Product updated: ' + product.name);
-    commit();
+    if (!commit()) return persistFailure();
     return { ok: true, product: product };
   }
 
@@ -402,7 +473,7 @@
 
     products = products.filter(function (item) { return item.id !== id; });
     logActivity('product', 'Product deleted: ' + product.name);
-    commit();
+    if (!commit()) return persistFailure();
     return { ok: true };
   }
 
@@ -439,7 +510,7 @@
       Math.abs(delta) + ' (' + before + ' → ' + after + ') — ' + why
     );
 
-    commit();
+    if (!commit()) return persistFailure();
     return { ok: true, product: product };
   }
 
@@ -461,7 +532,7 @@
     product.threshold = threshold;
     product.updatedAt = new Date().toISOString();
     logActivity('product', 'Low-stock threshold for ' + product.name + ' set to ' + threshold);
-    commit();
+    if (!commit()) return persistFailure();
     return { ok: true, product: product };
   }
 
@@ -578,7 +649,7 @@
 
     orders.push(order);
     logActivity('order', 'Order ' + orderNumber + ' created for ' + order.customerName + ' (' + SF.utils.plural(items.length, 'item') + ')');
-    commit();
+    if (!commit()) return persistFailure();
     return { ok: true, order: order };
   }
 
@@ -601,6 +672,8 @@
       return { ok: false, message: message };
     }
 
+    if (!Array.isArray(order.statusHistory)) order.statusHistory = [];
+
     const previous = order.status;
     const now = new Date().toISOString();
     order.status = next;
@@ -608,7 +681,7 @@
     order.updatedAt = now;
 
     logActivity('status', 'Order ' + order.orderNumber + ' status changed: ' + SF.utils.titleCase(previous) + ' → ' + SF.utils.titleCase(next));
-    commit();
+    if (!commit()) return persistFailure();
     return { ok: true, order: order };
   }
 
@@ -624,22 +697,44 @@
     }
 
     const now = new Date().toISOString();
+    const lines = orderItems(order);
+    let restored = 0;
+    let missing = 0;
 
-    order.items.forEach(function (line) {
+    lines.forEach(function (line) {
       const product = productById(line.productId);
-      if (!product) return;
+      if (!product) {
+        missing += 1;
+        return;
+      }
+      const qty = Number(line.qty) || 0;
       const before = product.stock;
-      product.stock = before + line.qty;
-      recordAdjustment(product, line.qty, 'Order ' + order.orderNumber + ' cancelled', before, product.stock, now);
+      product.stock = before + qty;
+      recordAdjustment(product, qty, 'Order ' + order.orderNumber + ' cancelled', before, product.stock, now);
+      restored += 1;
     });
 
+    if (!Array.isArray(order.statusHistory)) order.statusHistory = [];
     order.status = 'cancelled';
     order.statusHistory.push({ status: 'cancelled', at: now });
     order.updatedAt = now;
 
-    logActivity('cancel', 'Order ' + order.orderNumber + ' cancelled — stock restored for ' + SF.utils.plural(order.items.length, 'item'));
-    commit();
-    return { ok: true, order: order };
+    let description =
+      'Order ' + order.orderNumber + ' cancelled — stock restored for ' +
+      SF.utils.plural(restored, 'item');
+    if (missing) {
+      description += ' (' + SF.utils.plural(missing, 'missing product') + ' could not be restored)';
+    }
+    logActivity('cancel', description);
+    if (!commit()) return persistFailure();
+
+    const result = { ok: true, order: order, restored: restored, missing: missing };
+    if (missing) {
+      result.warning =
+        'Order cancelled, but ' + SF.utils.plural(missing, 'line') +
+        ' referenced a missing product so that stock could not be restored.';
+    }
+    return result;
   }
 
   /* ------------------------------------------------------------------ */
@@ -672,7 +767,7 @@
 
     const sales = new Map();
     activeOrders.forEach(function (order) {
-      order.items.forEach(function (line) {
+      orderItems(order).forEach(function (line) {
         const key = line.productId || line.name;
         const row = sales.get(key) || {
           productId: line.productId,
@@ -681,8 +776,8 @@
           qty: 0,
           revenueCents: 0
         };
-        row.qty += line.qty;
-        row.revenueCents += Number(line.lineTotalCents || line.unitPriceCents * line.qty || 0);
+        row.qty += Number(line.qty) || 0;
+        row.revenueCents += Number(line.lineTotalCents || (line.unitPriceCents * line.qty) || 0);
         sales.set(key, row);
       });
     });
@@ -705,11 +800,169 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* CSV export / import                                                */
+  /* ------------------------------------------------------------------ */
+
+  const PRODUCT_CSV_HEADERS = ['name', 'sku', 'category', 'price', 'stock', 'threshold'];
+
+  function productsCsvTemplate() {
+    return SF.utils.rowsToCsv(PRODUCT_CSV_HEADERS, [
+      ['Sample Widget', 'SMP-WDG-01', 'Accessories', '19.99', '10', '3']
+    ]);
+  }
+
+  function exportProductsCsv(list) {
+    const source = Array.isArray(list) ? list : products;
+    const rows = source.map(function (product) {
+      return [
+        product.name,
+        product.sku,
+        product.category,
+        (product.priceCents / 100).toFixed(2),
+        product.stock,
+        product.threshold
+      ];
+    });
+    return SF.utils.rowsToCsv(PRODUCT_CSV_HEADERS, rows);
+  }
+
+  function exportOrdersCsv(list) {
+    const source = Array.isArray(list) ? list : orders;
+    const headers = [
+      'orderNumber',
+      'customerName',
+      'contact',
+      'status',
+      'total',
+      'itemCount',
+      'items',
+      'createdAt'
+    ];
+    const rows = source
+      .slice()
+      .sort(byNewest)
+      .map(function (order) {
+        const lines = orderItems(order);
+        const items = lines.map(function (line) {
+          return line.name + ' x' + line.qty;
+        }).join('; ');
+        return [
+          order.orderNumber,
+          order.customerName,
+          order.contact,
+          order.status,
+          (Number(order.totalCents || 0) / 100).toFixed(2),
+          lines.length,
+          items,
+          order.createdAt
+        ];
+      });
+    return SF.utils.rowsToCsv(headers, rows);
+  }
+
+  function importProductsFromCsv(text) {
+    const parsed = SF.utils.parseCsv(text);
+    if (!parsed.ok) return { ok: false, message: parsed.message, created: [], errors: [] };
+
+    const missing = PRODUCT_CSV_HEADERS.filter(function (header) {
+      return parsed.headers.indexOf(header) === -1;
+    });
+    if (missing.length) {
+      return {
+        ok: false,
+        message: 'Missing required columns: ' + missing.join(', ') + '.',
+        created: [],
+        errors: []
+      };
+    }
+
+    if (!parsed.rows.length) {
+      return { ok: false, message: 'CSV has a header row but no product rows.', created: [], errors: [] };
+    }
+
+    const created = [];
+    const errors = [];
+    const seenSkus = Object.create(null);
+    const now = new Date().toISOString();
+    let changed = false;
+
+    parsed.rows.forEach(function (row, index) {
+      const rowNumber = index + 2;
+      const skuKey = String(row.sku || '').trim().toUpperCase();
+
+      if (skuKey && seenSkus[skuKey]) {
+        errors.push({ row: rowNumber, message: 'Duplicate SKU in this file: ' + skuKey });
+        return;
+      }
+
+      const result = validateProduct({
+        name: row.name,
+        sku: row.sku,
+        category: row.category,
+        priceCents: SF.utils.toCents(row.price),
+        stock: SF.utils.parseInteger(row.stock),
+        threshold: SF.utils.parseInteger(row.threshold)
+      });
+
+      if (!result.ok) {
+        errors.push({ row: rowNumber, message: firstError(result.errors) });
+        return;
+      }
+
+      const product = {
+        id: SF.utils.uid('p'),
+        name: result.value.name,
+        sku: result.value.sku,
+        category: result.value.category,
+        priceCents: result.value.priceCents,
+        stock: result.value.stock,
+        threshold: result.value.threshold,
+        createdAt: now,
+        updatedAt: now
+      };
+
+      products.push(product);
+      seenSkus[product.sku] = true;
+      created.push(product);
+      changed = true;
+      logActivity('product', 'Product imported: ' + product.name + ' (' + product.sku + ')');
+    });
+
+    if (changed && !commit()) {
+      return {
+        ok: false,
+        message: persistFailure().message,
+        created: [],
+        errors: errors
+      };
+    }
+
+    if (!created.length) {
+      return {
+        ok: false,
+        message: 'No products were imported. ' + (errors[0] ? errors[0].message : 'Check each row.'),
+        created: created,
+        errors: errors
+      };
+    }
+
+    return {
+      ok: true,
+      created: created,
+      errors: errors,
+      message:
+        SF.utils.plural(created.length, 'product') + ' imported' +
+        (errors.length ? '; ' + SF.utils.plural(errors.length, 'row') + ' skipped' : '') + '.'
+    };
+  }
+
+  /* ------------------------------------------------------------------ */
   /* Public API                                                         */
   /* ------------------------------------------------------------------ */
 
   const api = {
     init: init,
+    reload: reload,
     subscribe: subscribe,
     STATUSES: STATUSES,
     STATUS_FLOW: STATUS_FLOW,
@@ -731,7 +984,11 @@
     cancelOrder: cancelOrder,
     adjustmentHistory: adjustmentHistory,
     activityFeed: activityFeed,
-    dashboardStats: dashboardStats
+    dashboardStats: dashboardStats,
+    productsCsvTemplate: productsCsvTemplate,
+    exportProductsCsv: exportProductsCsv,
+    exportOrdersCsv: exportOrdersCsv,
+    importProductsFromCsv: importProductsFromCsv
   };
 
   Object.defineProperties(api, {

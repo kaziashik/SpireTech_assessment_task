@@ -2,8 +2,8 @@
 
 StockFlow is a browser-based inventory and order management app built for the 48-hour SpireTech assessment. It is written in plain HTML, CSS and JavaScript with no frameworks, no build step and no backend. All data is stored in `localStorage`, so the demo works offline and survives a refresh.
 
-**Live demo:** _add your deployed URL here_  
-**Repository:** _add your GitHub URL here_
+**Live demo:** https://serene-toffee-1f8cfb.netlify.app/  
+**Repository:** https://github.com/kaziashik/SpireTech_assessment_task
 
 ---
 
@@ -34,14 +34,15 @@ StockFlow is a browser-based inventory and order management app built for the 48
 ## Features
 
 - **Dashboard** – product and order counts, revenue excluding cancelled orders, low-stock list, five most recent orders and top-selling products by units sold.
-- **Products** – add, edit and delete products with validation, duplicate-SKU checks, search by name/SKU, category filter and combined price/stock sorting.
+- **Products** – add, edit and delete products with validation, duplicate-SKU checks, search by name/SKU, category filter, combined price/stock sorting, CSV export and validated CSV import.
 - **Inventory** – stock in/out with a required reason, status badges, editable low-stock thresholds, all/low/out filters and a complete adjustment history with before → after values.
-- **Orders** – multi-line orders with live totals, stock reservation, sequential order numbers, order search/status filters, a details view and a status timeline.
+- **Orders** – multi-line orders with live totals, stock reservation, sequential order numbers, order search/status filters, a details view, a status timeline and CSV export for reports.
 - **Order lifecycle** – `Pending → Processing → Shipped → Completed`, with cancellation allowed until completion. Completed and cancelled orders are terminal.
 - **Activity log** – one audit trail for product changes, stock adjustments, order creation, status changes and cancellations.
 - **UX** – loading skeleton, empty states, success/error toasts, confirmation dialogs for destructive actions, keyboard-friendly native dialogs and focus styles.
 - **Responsive** – desktop sidebar layout, tablet layout and mobile layout where tables become labelled cards.
 - **Themes** – light and dark themes, following the system preference until the user chooses a theme. The choice is remembered.
+- **CSV reports** – export the current product or order list (respects filters), download a product import template, and import products with per-row validation.
 
 Seed data is created on first load: 12 products, 5 orders, stock adjustments and activity entries. Clearing `localStorage` restores the seed data.
 
@@ -55,6 +56,7 @@ Seed data is created on first load: 12 products, 5 orders, stock adjustments and
 | Price must be greater than 0 | Price is stored in cents; validation rejects zero, negative and non-numeric values |
 | Stock and threshold cannot be negative | Whole-number checks in product validation and stock adjustment |
 | Stock can never go below zero | Enforced in `adjustStock()`, not only in the form |
+| Product edits do not change stock | `updateProduct()` keeps the current on-hand quantity; add/remove stock only through Inventory |
 | Order cannot exceed available stock | The whole order is rejected before any stock changes; quantities are checked per product |
 | Creating an order reserves stock | Each line decrements stock and writes an adjustment record with reason `Order … created` |
 | Orders start as Pending | A unique sequential number (`SF-1001`, `SF-1002`, …) and an initial status-history entry are created |
@@ -222,7 +224,7 @@ The state layer can be tested in Node without a browser or dependencies:
 node tests/state.test.js
 ```
 
-The suite covers duplicate SKUs, price/stock validation, adjustment guards, order creation, insufficient stock, status transitions, completed-order lock, single-restore cancellation, delete protection, revenue/top-seller rules, persistence and reseeding. It currently reports **39 passing checks**.
+The suite covers duplicate SKUs, price/stock validation, product-edit stock lock, adjustment guards, order creation, insufficient stock, status transitions, completed-order lock, single-restore cancellation (including shipped), missing-product cancel warnings, delete protection, revenue/top-seller rules, CSV import/export, persistence, empty-storage reseeding and corrupt-order tolerance. It currently reports **62 passing checks**.
 
 ### Automated UI test
 
@@ -285,5 +287,5 @@ See [AI_USAGE.md](AI_USAGE.md) for the prompt log, examples of generated code, t
 - Data is stored per browser and per origin; there is no sync or multi-user support.
 - There is no authentication or backend API.
 - Lists are not paginated; the dataset is intentionally small for a demo.
-- The optional bonus features from the brief (CSV export/import, smart nav alerts beyond the low-stock badge) are not included. The low-stock count badge and dark-mode toggle are implemented.
+- Optional CSV product import creates new products only; it does not update existing SKUs. Invalid rows are skipped with a per-row error report.
 - Deleting a product is blocked if any order references it, including cancelled orders, to preserve order history.
